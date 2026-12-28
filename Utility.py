@@ -12,34 +12,28 @@ def slideBar(pct = 10.0, totalLength = 30):
     return '{'+ '='*int(p1) +'#'+ '-'*int(p2) +'}'
 
 
-def myNormalizer(matrix):
-    xmax, xmin = matrix.max(), matrix.min()
+def myNormalizer(matrix, nodata_threshold: float = 1e4):
+    """
+    NoData-safe min-max normalizer to [0, 1] without mutating input or injecting
+    gradient-exploding +/-100.0 sentinel spikes.
+    """
+    arr = np.array(matrix, dtype=np.float32, copy=True)
+    valid = np.isfinite(arr) & (np.abs(arr) <= nodata_threshold)
+    if not np.any(valid):
+        return np.zeros_like(arr, dtype=np.float32)
 
-    if xmax == xmin:
-        if xmax == 0:
-            return np.zeros(np.array(matrix).shape)
-        else:
-            return np.ones(np.array(matrix).shape)
+    valid_vals = arr[valid]
+    vmin = float(valid_vals.min())
+    vmax = float(valid_vals.max())
+    if vmax == vmin:
+        out = np.zeros_like(arr, dtype=np.float32)
+        if vmax != 0.0:
+            out[valid] = 1.0
+        return out
 
-    [XMAX, XMIN] = [xmax, xmin]
-
-    if xmin < -10000.0:
-        idxMin = matrix == xmin
-        matrix[idxMin] = 0.0
-        XMIN = matrix.min()
-    if xmax > 10000.0:
-        idxMax = matrix == xmax
-        matrix[idxMax] = 0.0
-        XMAX = matrix.max()
-
-    matrix = (matrix - XMIN) / (XMAX - XMIN)
-
-    if xmin < -10000.0:
-        matrix[idxMin] = -100.0
-    if xmax > 10000.0:
-        matrix[idxMax] = 100.0
-
-    return matrix
+    out = np.zeros_like(arr, dtype=np.float32)
+    out[valid] = (valid_vals - vmin) / (vmax - vmin)
+    return out
 
 
 def rotateWithMap(mat, rmap, map_type = 'r2m', dim = 1):
@@ -78,13 +72,13 @@ def rotateWithMap(mat, rmap, map_type = 'r2m', dim = 1):
 
                 flagMat[x0][y0] = 1
 
-        for i in range(1,_x-1):
+        for i in range(1, _x - 1):
             for j in range(1, _y - 1):
                 if flagMat[i][j] == 0:
                     if dim == 1:
-                        newMat[i][j] = (newMat[i + 1][j] + newMat[i - 1][j] + newMat[i][j + 1] + newMat[i][j - 1]) // 4
+                        newMat[i][j] = (newMat[i + 1][j] + newMat[i - 1][j] + newMat[i][j + 1] + newMat[i][j - 1]) / 4.0
                     else:
-                        newMat[i,j,:] = (newMat[i-1,j,:] + newMat[i+1,j-1,:] + newMat[i,j+1,:] + newMat[i,j,:])//4
+                        newMat[i, j, :] = (newMat[i - 1, j, :] + newMat[i + 1, j, :] + newMat[i, j + 1, :] + newMat[i, j - 1, :]) / 4.0
 
 
     elif map_type.__eq__('m2r'):

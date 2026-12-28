@@ -80,7 +80,7 @@ if __name__== "__main__":
 
                 for i in random.sample(list(range(fileNumber)), numberOfFiles):
 
-                    idx = np.int((i+1) * 10)
+                    idx = int((i+1) * 10)
                     ds_fname = DSDIR + "Australia_{}.mat".format(idx)
                     ds = DATASET(ds_fname)
 
@@ -103,7 +103,7 @@ if __name__== "__main__":
             if DEBUG_MODE:
                 print("Working on rotation number : {}".format(i+1))
 
-            idx = np.int((i+1)*10)
+            idx = int((i+1)*10)
             ds_fname = DSDIR + "Australia_{}.mat".format(idx)
             ds = DATASET(ds_fname)
             [X, Y, IDX] = ds.generateDS(ds.DEGREES, ds.MASK, ratio=0.99, choosy=True)
@@ -175,7 +175,7 @@ if __name__== "__main__":
 
                 for i in random.sample(list(range(fileNumber)), numberOfFiles):
 
-                    idx = np.int((i+1) * 10)
+                    idx = int((i+1) * 10)
                     ds_fname = DSDIR + "Australia_{}.mat".format(idx)
                     ds = DATASET(ds_fname)
 
@@ -200,7 +200,7 @@ if __name__== "__main__":
 
         for i in testList:
 
-            idx = np.int((i+1) * 10)
+            idx = int((i+1) * 10)
             ds_fname = DSDIR + "Australia_{}.mat".format(idx)
             #ds_fname = DSDIR + "QUEST_0.mat"
 
@@ -259,7 +259,7 @@ if __name__== "__main__":
             if DEBUG_MODE:
                 print("Drawing output for rotation number : {}".format(i+1))
 
-            idx = np.int((i+1) * 10)
+            idx = int((i+1) * 10)
             ds_fname = DSDIR + "Australia_{}.mat".format(idx)
 
             ds = DATASET(ds_fname)
@@ -271,7 +271,7 @@ if __name__== "__main__":
             O = np.uint8(O)
 
 
-            [X, Y, IDX] = ds.generateDS(ds.OUTPUT, ds.testMask, raio = 0.99, output_type=0)
+            [X, Y, IDX] = ds.generateDS(ds.OUTPUT, ds.testMask, ratio = 0.99, output_type=0)
             Yh = model.predict(X)
             d = drawLines(O, IDX , Yh, WIDTH = 1 , FILL = 128, ws = 1, fname = FG+'Map_testarea_{}.png'.format(i+1))
             del X
@@ -285,7 +285,7 @@ if __name__== "__main__":
 
             mergeTest = mergeTest + d
 
-            [X, Y, IDX] = ds.generateDS(ds.OUTPUT, ds.MASK, raio=0.25, output_type=0)
+            [X, Y, IDX] = ds.generateDS(ds.OUTPUT, ds.MASK, ratio=0.25, output_type=0)
             Yh = model.predict(X)
             d = drawLines(O, IDX , Yh, WIDTH = 1 , FILL = 128, ws = 1, fname = FG+'Map_allarea_{}.png'.format(i+1))
             del X
@@ -454,7 +454,7 @@ if __name__== "__main__":
                 print("-"*30)
                 print("Drawing output for rotation number : {}".format(i+1))
 
-            idx = np.int((i+1)*10)
+            idx = int((i+1)*10)
             ds_fname = DSDIR + "Australia_{}.mat".format(idx)
             ds = DATASET(ds_fname)
 

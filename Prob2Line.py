@@ -70,7 +70,7 @@ class prob2map:
         return lines
 
 
-    def getClusters(self, cutoff = 0.3, eps = 0.3):
+    def getClusters(self, cutoff = 0.3, eps = 3.0):
         PMAP = pmapCutoff(self.pmap, cutoff)
         X = np.transpose(np.where(PMAP > 0))
         db = DBSCAN(eps=eps, min_samples=20).fit(X)
@@ -206,7 +206,7 @@ class prob2map:
         else:
             xset = np.unique(X)
             X1 = np.reshape(xset, [xset.shape[0], 1])
-            yset = model.predict(X1)
+            yset = BestModel.predict(X1)
 
             return [ xset + center[0], yset + center[1] ]
 
@@ -247,7 +247,7 @@ class prob2map:
         else:
             xset = np.unique(X)
             X1 = np.reshape(xset, [xset.shape[0], 1])
-            yset = model.predict(X1)
+            yset = BestModel.predict(X1)
 
             return [ xset + center[0], yset + center[1] ]
 

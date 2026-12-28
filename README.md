@@ -1,10 +1,33 @@
 # LineamentLearning
 
-[![Python Version](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org/downloads/)
-[![TensorFlow](https://img.shields.io/badge/TensorFlow-2.10%2B-orange.svg)](https://www.tensorflow.org/)
+[![Python Version](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.1%2B-ee4c2c.svg)](https://pytorch.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-> **Deep Learning for Lineament Detection in Geoscience Data**
+> **PyTorch Deep Learning & Structural Geophysics for Lineament Detection in Geoscience Data**
+
+## Version 3.0 — PyTorch Dense Segmentation, Structural Geophysics & GIS Vectorization
+
+Version 3.0 upgrades the core engine to native **PyTorch (Windows/Linux CUDA GPU)** while preserving bug-fixed legacy MATLAB `.mat` / `DATASET.py` / `mat_converter.py` compatibility:
+
+- **Modern Dense Multi-Task Architecture (`src/lineament_learning/models.py`):** `LineamentResUNet` with Residual SE channel attention, multi-scale dilated bottleneck, odd-size-safe skip connections, and a continuous **axial strike-orientation head `(cos 2θ, sin 2θ)`** (replacing 6 discrete angle models).
+- **Topology-Preserving Loss (`src/lineament_learning/losses.py`):** Masked **Focal + Tversky + Soft-clDice** (centerline Dice) + axial strike loss built specifically for sparse 1D faults.
+- **Structural Geophysics Derivatives (`src/lineament_learning/geophysics.py`):** NoData-safe percentile/z-score normalization + on-the-fly **THDR, 1VD, Tilt Derivative (TDR), Analytic Signal, and 4-Azimuth DEM Hillshades**.
+- **Leakage-Free Spatial Splitting & Joint Augmentation (`src/lineament_learning/dataset.py`):** Exact Euclidean-buffered spatial block splits + joint image/mask/orientation rotation & flip augmentation.
+- **Rotation-Invariant Vectorization & GIS Export (`src/lineament_learning/vectorize.py`, `metrics.py`):** Hysteresis thresholding, Zhang–Suen skeletonization, junction-aware polyline tracing, GeoTIFF-aware **GeoJSON export**, **buffer-tolerant Lineament P/R/F1**, and **Strike Rose-Diagram** evaluation.
+- **Pangeo-Compatible Conda Env:** See [environment.yml](environment.yml) (`conda env create -f environment.yml`).
+
+### v3 Quick Start (Single-Line Commands)
+
+```bat
+python cli.py demo --output runs/demo_v3 --epochs 15
+python cli.py train --data path/to/survey.npz --output runs/lineament_v3 --epochs 25
+python cli.py predict --model runs/lineament_v3/best_model.pt --data path/to/survey.npz --output runs/pred_v3 --visualize
+python cli.py evaluate --model runs/lineament_v3/best_model.pt --data path/to/survey.npz --output runs/eval_v3
+pytest -v tests/test_lineament_v3.py
+```
+
+---
 
 Minerals exploration is becoming more difficult, particularly because most mineral deposits at the surface of the earth have been found. While there may be a lot of sensing data, there is a shortage of expertise to interpret that data. This thesis aims to bring some of the recent advances in AI to the interpretation of sensing data. Our AI model learns one-dimensional features (lineaments) from two-dimensional data (in particular, magnetics surveys, maps of gravity and digital elevation maps), which surprisingly has not had a great deal of attention (whereas getting two-dimensional or zero-dimensional features is very common). We define a convolutional neural network to predict the probability that a lineament passes through each location on the map. Then, using these probabilities, cluster analysis, and regression models, we develop a post-processing method to predict lineaments. We train and evaluate our model on large real-world datasets in BC and Australia.
 

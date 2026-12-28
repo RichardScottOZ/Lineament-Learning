@@ -19,29 +19,26 @@ if DEBUG_MODE:
 
 
 def gaussian2DMatrix(width = 5, epsilon = 0.9, type = 'manhattan'):
-    matrix = np.zeros((width,width))
-    [x,y] = [np.int((width-1)/2),np.int((width-1)/2)]
-    s = np.int((width-1)/2)
+    matrix = np.zeros((width, width))
+    s = int((width - 1) // 2)
+    x, y = s, s
 
-    if type.__eq__("manhattan"):
-        for i in range(0-s,s+1):
-            for j in range(0 - s, s + 2):
-                D = np.abs(i) + np.abs(j)
-                if D < s+1:
-                    matrix[x+i][y+j] = pow(epsilon, D)
-    elif type.__eq__("gaussian"):
-        for i in range(0-s,s+1):
-            for j in range(0 - s, s + 2):
-                D = np.abs(i) + np.abs(j)
-                if D < s+1:
-                    matrix[x+i][y+j] = np.exp( (0 - (i*i + j*j))/(2 * epsilon * epsilon) )
-
-    else: # Simply expand by _width pixels
-        for i in range(0-s,s+1):
-            for j in range(0 - s, s + 2):
-                D = np.abs(i) + np.abs(j)
-                if D < s+1:
-                    matrix[x+i][y+j] = 1.0
+    if type == "manhattan":
+        for i in range(-s, s + 1):
+            for j in range(-s, s + 1):
+                D = abs(i) + abs(j)
+                if D <= s:
+                    matrix[x + i, y + j] = pow(epsilon, D)
+    elif type == "gaussian":
+        for i in range(-s, s + 1):
+            for j in range(-s, s + 1):
+                matrix[x + i, y + j] = np.exp(-(i * i + j * j) / (2.0 * epsilon * epsilon))
+    else:  # Simply expand by width pixels
+        for i in range(-s, s + 1):
+            for j in range(-s, s + 1):
+                D = abs(i) + abs(j)
+                if D <= s:
+                    matrix[x + i, y + j] = 1.0
     return matrix
 
 
@@ -189,12 +186,12 @@ class DATASET:
         [a,b] = np.where(matrix == 1)
 
         GMAT = gaussian2DMatrix(width, epsilon, type)
-        s = np.int((width-1)/2)
+        s = int((width - 1) // 2)
 
         for k in range(len(a)):
-            [i,j] = [a[k], b[k]]
+            i, j = int(a[k]), int(b[k])
 
-            if i<s+1 or i>self.x-s-1 or j<s+1 or j>self.y-s-s:
+            if i < s or i >= self.x - s or j < s or j >= self.y - s:
                 continue
 
             submat = matrix[i - s:i + s+1, j - s:j + s+1]
@@ -211,28 +208,34 @@ class DATASET:
         # output_type: 1 --> Degree , Otherwise ---> Binary
         input = np.array(self.INPUTS)
 
-        s = np.uint32((w-1)/2)
+        s = int((w - 1) // 2)
         O = np.array(output)
         O[np.where(mask == 0)] = 0
 
         if output_type == 0:
             O[O.nonzero()] = 1
 
-        if choosy == True:
-            IDX = np.where(O > 0) # Find where there is a fault
-        else:
-            IDX = np.where(mask == 1) # Use whole of mask
+        # Enforce spatial border guard so [i-s : i+s+1, j-s : j+s+1] is always valid
+        valid_bounds = np.zeros_like(mask, dtype=bool)
+        if self.x > 2 * s and self.y > 2 * s:
+            valid_bounds[s:self.x - s, s:self.y - s] = True
 
-        # Choosing samples randomly : Shuffling data and randomly choosing them usnig "ratio"
-        subset = random.sample(range(len(IDX[0])), np.uint32(np.floor(ratio * len(IDX[0]))))
-        subset = np.uint32(subset)
-        IDX = np.array(IDX)
-        IDX = IDX[:,subset]
+        if choosy == True:
+            IDX = np.where((O > 0) & valid_bounds) # Find where there is a fault
+        else:
+            IDX = np.where((mask == 1) & valid_bounds) # Use whole of mask
+
+        # Choosing samples randomly : Shuffling data and randomly choosing them using "ratio"
+        n_total = len(IDX[0])
+        n_take = int(np.floor(ratio * n_total))
+        subset = random.sample(range(n_total), n_take)
+        subset = np.asarray(subset, dtype=np.int64)
+        IDX = np.array(IDX)[:, subset]
         IDX = tuple(IDX)
 
-        w = np.uint32(w)
-        X = np.zeros([len(IDX[0]), w, w, Layers])
-        Y = np.zeros([len(IDX[0]), 1])
+        w = int(w)
+        X = np.zeros([len(IDX[0]), w, w, Layers], dtype=np.float32)
+        Y = np.zeros([len(IDX[0]), 1], dtype=np.float32)
 
         for k in range(len(IDX[0])):
 
@@ -240,8 +243,8 @@ class DATASET:
                 pct = k * 100 / len(IDX[0])
                 print(slideBar(pct) + '-- Preparing dataset, about ' + '{}'.format(pct) + 'done!')
 
-            [i,j] = [IDX[0][k],IDX[1][k]]
-            X[k,:,:,:] = np.reshape(input[i-s:i+s+1, j-s:j+s+1, :] , (1, w, w, Layers))
+            i, j = int(IDX[0][k]), int(IDX[1][k])
+            X[k, :, :, :] = input[i - s:i + s + 1, j - s:j + s + 1, :]
 
 
             if output_type == 0: # All areas, not only faults
@@ -259,25 +262,30 @@ class DATASET:
 
         input = np.array(self.INPUTS)
 
-        s = np.uint32((w-1)/2)
+        s = int((w - 1) // 2)
         O = np.array(output)
         O[np.where(mask == 0)] = 0
 
-        if choosy == True:
-            IDX = np.where(O > 0) # Find where there is a fault
-        else:
-            IDX = np.where(mask == 1) # Use whole of mask
+        valid_bounds = np.zeros_like(mask, dtype=bool)
+        if self.x > 2 * s and self.y > 2 * s:
+            valid_bounds[s:self.x - s, s:self.y - s] = True
 
-        # Choosing samples randomly : Shuffling data and randomly choosing them usnig "ratio"
-        subset = random.sample(range(len(IDX[0])), np.uint32(np.floor(ratio * len(IDX[0]))))
-        subset = np.uint32(subset)
-        IDX = np.array(IDX)
-        IDX = IDX[:,subset]
+        if choosy == True:
+            IDX = np.where((O > 0) & valid_bounds) # Find where there is a fault
+        else:
+            IDX = np.where((mask == 1) & valid_bounds) # Use whole of mask
+
+        # Choosing samples randomly : Shuffling data and randomly choosing them using "ratio"
+        n_total = len(IDX[0])
+        n_take = int(np.floor(ratio * n_total))
+        subset = random.sample(range(n_total), n_take)
+        subset = np.asarray(subset, dtype=np.int64)
+        IDX = np.array(IDX)[:, subset]
         IDX = tuple(IDX)
 
-        w = np.uint32(w)
-        X = np.zeros([len(IDX[0]), w, w, Layers])
-        Y = np.zeros([len(IDX[0]), 1])
+        w = int(w)
+        X = np.zeros([len(IDX[0]), w, w, Layers], dtype=np.float32)
+        Y = np.zeros([len(IDX[0]), 1], dtype=np.float32)
 
         inverted_mask = ~circular_mask(w)
 
@@ -287,8 +295,8 @@ class DATASET:
                 pct = k * 100 / len(IDX[0])
                 print(slideBar(pct) + '-- Preparing dataset, about ' + '{}'.format(pct) + 'done!')
 
-            [i,j] = [IDX[0][k],IDX[1][k]]
-            xr = np.array(input[i-s:i+s+1, j-s:j+s+1, :])
+            i, j = int(IDX[0][k]), int(IDX[1][k])
+            xr = np.array(input[i - s:i + s + 1, j - s:j + s + 1, :])
 
             if dstype == 'train':
                 X[k,:,:,:] = scipy.ndimage.rotate(xr, random.randrange(0, 360, 6), reshape=False, order=0)
@@ -376,16 +384,11 @@ class DATASET:
         else:
             EPS = np.finfo(float).eps
 
-            yh = np.copy(pmap)
-            yh[ yh == 1.0 ] = 1 - EPS
-            yh[ yh == 0.0 ] = EPS
+            yh = np.clip(pmap.astype(np.float64), EPS, 1.0 - EPS)
+            y = np.clip(labels.astype(np.float64), 0.0, 1.0)
 
-            y = np.copy(labels)
-            y[ y == 1.0 ] = 1 - EPS
-            y[ y == 0.0 ] = EPS
+            # Proper binary cross-entropy: y * log(yh) + (1 - y) * log(1 - yh)
+            loss = y * np.log(yh) + (1.0 - y) * np.log(1.0 - yh)
 
-
-            loss = np.multiply(yh, np.log(yh)) + np.multiply((1.0 - y), np.log( 1-yh ))
-
-            err = -np.sum( loss[maskFilter == 1] ) / np.sum(maskFilter)
-            return [err,err]
+            err = -np.sum(loss[maskFilter == 1]) / max(1, np.sum(maskFilter == 1))
+            return [err, err]

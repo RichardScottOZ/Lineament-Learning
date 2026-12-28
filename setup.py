@@ -1,71 +1,36 @@
-"""Setup script for LineamentLearning package."""
+"""Setup script for LineamentLearning v3 (delegates cleanly to pyproject.toml / src layout)."""
 
 from setuptools import setup, find_packages
-import os
+from pathlib import Path
 
-# Read the README file
-def read_file(filename):
-    filepath = os.path.join(os.path.dirname(__file__), filename)
-    if os.path.exists(filepath):
-        with open(filepath, 'r', encoding='utf-8') as f:
-            return f.read()
-    return ''
+readme = Path(__file__).parent / "README.md"
+long_description = readme.read_text(encoding="utf-8") if readme.is_file() else ""
 
 setup(
-    name='lineament-learning',
-    version='2.0.0',
-    author='Amin Aghaee',
-    description='Deep Learning for Lineament Detection in Geoscience Data',
-    long_description=read_file('README.md'),
-    long_description_content_type='text/markdown',
-    url='https://github.com/RichardScottOZ/LineamentLearning',
-    packages=find_packages(exclude=['tests', 'examples']),
-    classifiers=[
-        'Development Status :: 4 - Beta',
-        'Intended Audience :: Science/Research',
-        'Topic :: Scientific/Engineering :: Artificial Intelligence',
-        'Topic :: Scientific/Engineering :: GIS',
-        'License :: OSI Approved :: MIT License',
-        'Programming Language :: Python :: 3',
-        'Programming Language :: Python :: 3.8',
-        'Programming Language :: Python :: 3.9',
-        'Programming Language :: Python :: 3.10',
-        'Programming Language :: Python :: 3.11',
-    ],
-    python_requires='>=3.8',
+    name="lineament-learning",
+    version="3.0.0",
+    author="Amin Aghaee & Richard Scott",
+    description="PyTorch Deep Learning & Structural Geophysics for Lineament Detection",
+    long_description=long_description,
+    long_description_content_type="text/markdown",
+    url="https://github.com/RichardScottOZ/Lineament-Learning",
+    package_dir={"": "src"},
+    packages=find_packages(where="src"),
+    python_requires=">=3.10",
     install_requires=[
-        'numpy>=1.21.0,<2.0.0',
-        'scipy>=1.7.0',
-        'pillow>=9.0.0',
-        'tensorflow>=2.10.0,<2.16.0',
-        'keras>=2.10.0',
-        'scikit-learn>=1.0.0',
-        'matplotlib>=3.5.0',
-        'h5py>=3.7.0',
+        "numpy>=1.24.0",
+        "scipy>=1.10.0",
+        "torch>=2.1.0",
+        "scikit-learn>=1.2.0",
+        "pillow>=9.5.0",
+        "matplotlib>=3.7.0",
+        "shapely>=2.0.0",
     ],
-    extras_require={
-        'dev': [
-            'pytest>=7.0.0',
-            'pytest-cov>=3.0.0',
-            'black>=22.0.0',
-            'flake8>=4.0.0',
-            'mypy>=0.950',
-        ],
-        'modern-ui': [
-            'gradio>=3.0.0',
-            'streamlit>=1.20.0',
-        ],
-        'full': [
-            'tensorboard>=2.10.0',
-            'pyyaml>=6.0',
-            'click>=8.0.0',
-            'tqdm>=4.64.0',
-        ],
-    },
     entry_points={
-        'console_scripts': [
-            'lineament-train=cli:main',
-            'lineament-predict=cli:main',
+        "console_scripts": [
+            "lineament-learning=lineament_learning.cli:main",
+            "lineament-train=lineament_learning.cli:main_train",
+            "lineament-predict=lineament_learning.cli:main_predict",
         ],
     },
 )

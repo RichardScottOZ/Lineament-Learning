@@ -88,7 +88,7 @@ class InferenceConfig:
     
     threshold: float = 0.5
     cutoff: float = 0.3
-    eps: float = 0.3
+    eps: float = 3.0  # Pixel-space DBSCAN radius (>= 1.42 for 8-connected neighbors)
     min_cluster_size: int = 20
     
     # Post-processing

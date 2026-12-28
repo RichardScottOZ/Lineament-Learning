@@ -77,147 +77,150 @@ class PostProcessor:
         if len(coords) == 0:
             return np.zeros_like(pmap, dtype=np.int32)
         
-        # Apply DBSCAN
+        # Apply DBSCAN: use small local density threshold (works for thin 1D lineaments!)
+        # and filter by total min_cluster_size after clustering.
         if eps is None:
             eps = self.config.eps
         if min_samples is None:
             min_samples = self.config.min_cluster_size
-        
-        clusterer = DBSCAN(eps=eps, min_samples=min_samples)
+
+        dbscan_min_samples = max(3, min(6, int(min_samples)))
+        clusterer = DBSCAN(eps=eps, min_samples=dbscan_min_samples)
         labels = clusterer.fit_predict(coords)
-        
-        # Create cluster map
+
+        # Create cluster map filtering out clusters smaller than min_samples total pixels
         cluster_map = np.zeros_like(pmap, dtype=np.int32)
-        for i, (x, y) in enumerate(coords):
-            cluster_map[x, y] = labels[i] + 1  # +1 to make noise cluster 0
-        
+        next_cid = 1
+        for raw_label in sorted(set(labels.tolist())):
+            if raw_label < 0:
+                continue
+            pts = coords[labels == raw_label]
+            if len(pts) < min_samples:
+                continue
+            cluster_map[pts[:, 0], pts[:, 1]] = next_cid
+            next_cid += 1
+
         return cluster_map
     
+    @staticmethod
+    def _pca_project(coords_rc: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """
+        Rotate 2D pixel coordinates (N, 2) [row, col] into their PCA principal frame
+        (u along dominant strike, v perpendicular) so fitting is 100% invariant to
+        N-S, E-W, and diagonal lineament orientations.
+        """
+        pts = coords_rc.astype(np.float64)
+        mean = pts.mean(axis=0)
+        centered = pts - mean
+        _, _, vt = np.linalg.svd(centered, full_matrices=False)
+        u_axis = vt[0]
+        v_axis = vt[1]
+        u = centered @ u_axis
+        v = centered @ v_axis
+        return u, v, mean, vt
+
+    @staticmethod
+    def _pca_unproject(u: np.ndarray, v: np.ndarray, mean: np.ndarray, vt: np.ndarray) -> np.ndarray:
+        return mean[None, :] + np.outer(u, vt[0]) + np.outer(v, vt[1])
+
     def fit_line_to_cluster(self, cluster_map: np.ndarray, 
                            cluster_id: int) -> Optional[Tuple[np.ndarray, np.ndarray]]:
-        """Fit a line to a cluster using RANSAC.
-        
-        Args:
-            cluster_map: Map with cluster IDs
-            cluster_id: ID of cluster to fit
-            
-        Returns:
-            Tuple of (start_point, end_point) or None if fitting fails
-        """
-        # Get cluster coordinates
+        """Fit a rotation-invariant line to a cluster via PCA principal axis + RANSAC."""
         coords = np.where(cluster_map == cluster_id)
-        if len(coords[0]) == 0:
+        if len(coords[0]) < 2:
             return None
-        
-        X = coords[0].reshape(-1, 1)
-        y = coords[1]
-        
-        # Fit line using RANSAC
+
+        pts = np.column_stack([coords[0], coords[1]]).astype(np.float64)
         try:
-            ransac = RANSACRegressor(random_state=42)
-            ransac.fit(X, y)
-            
-            # Get line endpoints
-            x_min, x_max = X.min(), X.max()
-            y_min = ransac.predict([[x_min]])[0]
-            y_max = ransac.predict([[x_max]])[0]
-            
-            start_point = np.array([x_min, y_min])
-            end_point = np.array([x_max, y_max])
-            
-            return start_point, end_point
+            u, v, mean, vt = self._pca_project(pts)
+            if np.ptp(u) < 1e-6:
+                return None
+            u_col = u.reshape(-1, 1)
+            if len(u) >= 4:
+                ransac = RANSACRegressor(random_state=42)
+                ransac.fit(u_col, v)
+                u_ends = np.array([[u.min()], [u.max()]])
+                v_ends = ransac.predict(u_ends)
+            else:
+                u_ends = np.array([[u.min()], [u.max()]])
+                v_ends = np.zeros(2)
+            endpoints = self._pca_unproject(u_ends.ravel(), v_ends, mean, vt)
+            return endpoints[0], endpoints[1]
         except Exception:
             return None
-    
+
     def fit_curve_to_cluster(self, cluster_map: np.ndarray,
                              cluster_id: int,
                              degree: int = 3) -> Optional[np.ndarray]:
-        """Fit a polynomial curve to a cluster.
-        
-        Args:
-            cluster_map: Map with cluster IDs
-            cluster_id: ID of cluster to fit
-            degree: Polynomial degree
-            
-        Returns:
-            Array of curve points (Nx2) or None if fitting fails
-        """
-        # Get cluster coordinates
+        """Fit a rotation-invariant polynomial curve along the cluster's PCA principal axis."""
         coords = np.where(cluster_map == cluster_id)
-        if len(coords[0]) == 0:
+        if len(coords[0]) < max(2, degree + 1):
             return None
-        
-        X = coords[0].reshape(-1, 1)
-        y = coords[1]
-        
-        # Fit polynomial curve
+
+        pts = np.column_stack([coords[0], coords[1]]).astype(np.float64)
         try:
-            model = make_pipeline(PolynomialFeatures(degree), Ridge())
-            model.fit(X, y)
-            
-            # Generate curve points
-            x_curve = np.linspace(X.min(), X.max(), 100).reshape(-1, 1)
-            y_curve = model.predict(x_curve)
-            
-            curve_points = np.column_stack([x_curve.ravel(), y_curve])
-            return curve_points
+            u, v, mean, vt = self._pca_project(pts)
+            if np.ptp(u) < 1e-6:
+                return None
+            model = make_pipeline(PolynomialFeatures(degree), Ridge(alpha=1.0))
+            model.fit(u.reshape(-1, 1), v)
+            u_curve = np.linspace(u.min(), u.max(), 100)
+            v_curve = model.predict(u_curve.reshape(-1, 1))
+            return self._pca_unproject(u_curve, v_curve, mean, vt)
         except Exception:
             return None
-    
+
     def fit_best_curve_to_cluster(self, cluster_map: np.ndarray,
                                   cluster_id: int,
                                   degrees: Optional[List[int]] = None) -> Optional[np.ndarray]:
-        """Fit the best polynomial curve to a cluster.
-        
-        Tries multiple polynomial degrees and selects the one with lowest error.
-        
-        Args:
-            cluster_map: Map with cluster IDs
-            cluster_id: ID of cluster to fit
-            degrees: List of degrees to try (uses config if None)
-            
-        Returns:
-            Array of curve points (Nx2) or None if fitting fails
+        """
+        Fit rotation-invariant polynomial curves and select degree via BIC
+        (Bayesian Information Criterion) so higher degrees are only chosen when
+        they genuinely improve fit beyond overfitting.
         """
         if degrees is None:
             degrees = self.config.polynomial_degrees
-        
-        # Get cluster coordinates
+
         coords = np.where(cluster_map == cluster_id)
-        if len(coords[0]) == 0:
+        n = len(coords[0])
+        if n < 2:
             return None
-        
-        X = coords[0].reshape(-1, 1)
-        y = coords[1]
-        
+
+        pts = np.column_stack([coords[0], coords[1]]).astype(np.float64)
+        try:
+            u, v, mean, vt = self._pca_project(pts)
+        except Exception:
+            return None
+        if np.ptp(u) < 1e-6:
+            return None
+
+        u_scale = max(float(np.abs(u).max()), 1.0)
+        u_col = (u / u_scale).reshape(-1, 1)
         best_model = None
-        best_error = float('inf')
-        
-        # Try each degree
+        best_bic = float('inf')
+
         for degree in degrees:
+            if n <= degree + 1:
+                continue
             try:
-                model = make_pipeline(PolynomialFeatures(degree), Ridge())
-                model.fit(X, y)
-                
-                # Calculate error
-                y_pred = model.predict(X)
-                error = mean_squared_error(y, y_pred)
-                
-                if error < best_error:
-                    best_error = error
+                model = make_pipeline(PolynomialFeatures(degree), Ridge(alpha=1.0))
+                model.fit(u_col, v)
+                v_pred = model.predict(u_col)
+                mse = max(float(mean_squared_error(v, v_pred)), 1e-9)
+                k = degree + 1
+                bic = n * np.log(mse) + k * np.log(n)
+                if bic < best_bic:
+                    best_bic = bic
                     best_model = model
             except Exception:
                 continue
-        
+
         if best_model is None:
             return None
-        
-        # Generate curve points with best model
-        x_curve = np.linspace(X.min(), X.max(), 100).reshape(-1, 1)
-        y_curve = best_model.predict(x_curve)
-        
-        curve_points = np.column_stack([x_curve.ravel(), y_curve])
-        return curve_points
+
+        u_curve = np.linspace(u.min(), u.max(), 100)
+        v_curve = best_model.predict((u_curve / u_scale).reshape(-1, 1))
+        return self._pca_unproject(u_curve, v_curve, mean, vt)
     
     def extract_lineaments(self, pmap: np.ndarray) -> Tuple[np.ndarray, List]:
         """Extract lineaments from probability map.
